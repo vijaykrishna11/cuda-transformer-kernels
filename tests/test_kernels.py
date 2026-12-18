@@ -81,7 +81,9 @@ def test_softmax(ctk, algo, shape):
     x = randn(*shape, seed=7) * 5
     out = ctk.softmax(x, algo)
     ref = torch.softmax(x.double(), dim=-1)
-    torch.testing.assert_close(out.double(), ref, rtol=1e-5, atol=1e-7)
+    # naive sums a row serially in FP32, so its error grows with row length (about 2e-5 at 16384)
+    rtol = 1e-4 if algo == "naive" else 1e-5
+    torch.testing.assert_close(out.double(), ref, rtol=rtol, atol=1e-7 if algo != "naive" else 1e-6)
 
 
 def test_softmax_large_values(ctk):

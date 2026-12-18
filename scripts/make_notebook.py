@@ -40,6 +40,12 @@ def code(text):
             "source": text.strip("\n").splitlines(keepends=True)}
 
 
+def form(text):
+    cell = code(text)
+    cell["metadata"] = {"cellView": "form"}
+    return cell
+
+
 def build() -> dict:
     blob = source_tarball()
     cells = [
@@ -61,7 +67,8 @@ print(r.stdout or r.stderr)
 if r.returncode != 0:
     raise SystemExit("No GPU found. Use Runtime -> Change runtime type -> T4 GPU, then run again.")
 """),
-        code(f"""
+        form(f"""
+# @title 2. Get the code (double-click to see it)
 # 2. Get the code: clone the GitHub repo if it is public, otherwise use the copy stored in this notebook
 import base64, io, os, subprocess, tarfile
 REPO_URL = "{REPO_URL}"
@@ -126,6 +133,10 @@ try:
     files.download("/content/ctk_results.zip")
 except Exception as e:
     print("Download it from the Files panel: /content/ctk_results.zip", e)
+"""),
+        code("""
+# 11. (Optional) The same results as one block of text, for copying if the download is blocked
+!tar czf - --exclude='*.ncu-rep' --exclude='*.png' results | base64 -w 0; echo
 """),
     ]
     return {

@@ -21,7 +21,7 @@ FP16 inputs, FP32 accumulate and output. A 128×128 block tile with BK = 32 is s
 
 ## Softmax over the last dimension
 
-- `naive`: one thread per row, three passes over the row (max, sum of exp, write). Rows are not coalesced across threads.
+- `naive`: one thread per row, three passes over the row (max, sum of exp, write). Rows are not coalesced across threads, and the sum is a serial FP32 loop, so its rounding error grows with the row length (on a T4 run it reached about 3e-5 relative at 8192 to 16384 columns, against about 2e-7 for the tree reductions). The checks allow 1e-4 for this kernel and 1e-5 for the others.
 - `block_reduce`: one block of 256 threads per row; max and sum use warp shuffles, then one value per warp through shared memory.
 - `online`: one block per row, one pass that keeps a running (max, sum) pair per thread and merges pairs with `d = d_a·exp(m_a − m) + d_b·exp(m_b − m)` (Milakov and Gimelshein, 2018). The input is read twice instead of three times. float4 loads when the row length is a multiple of 4 and pointers are 16-byte aligned. Safe in place (the attention launcher uses it that way).
 

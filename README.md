@@ -85,7 +85,7 @@ _Not run yet._
 
 For the memory-bound kernels (softmax, LayerNorm), the target is the copy bandwidth measured on the same GPU, and the counter to watch is memory throughput %. The online softmax reads its input twice instead of three times; the warp-per-row LayerNorm reads it once.
 
-The fused attention kernel never writes the N×N score matrix, so its DRAM traffic grows with N·D instead of N². It is FP32 on CUDA cores, so on a T4 it is bounded by the FP32 roof, and the full Nsight report (`results/ncu/attention_flash_full.ncu-rep`) shows whether shared-memory loads or FMA issue limit it.
+The fused attention kernel never writes the N×N score matrix, so its DRAM traffic grows with N·D instead of N². It is FP32 on CUDA cores, so on a T4 it is bounded by the FP32 roof, and the full Nsight report (`attention_flash_full.ncu-rep`, in the notebook's download) shows whether shared-memory loads or FMA issue limit it.
 
 ## How to run
 

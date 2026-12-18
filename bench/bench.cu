@@ -291,7 +291,9 @@ void bench_softmax() {
       r.ms = time_ms([&] { ctk::softmax(algo, rows, cols, x.p, y.p); });
       r.gbps = bytes / (r.ms * 1e-3) / 1e9;
       r.reference = "cpu_fp64";
-      add(r, 1e-5);
+      // The naive kernel sums each row serially in FP32, so its rounding error grows with the
+      // row length; the tree reductions in the other two stay near 1e-7. See docs/kernels.md.
+      add(r, algo == SoftmaxAlgo::Naive ? 1e-4 : 1e-5);
     }
   }
 }
