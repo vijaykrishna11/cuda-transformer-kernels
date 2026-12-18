@@ -1,0 +1,12 @@
+{
+  "name": "Tesla T4",
+  "compute_capability": "7.5",
+  "sm_count": 40,
+  "memory_gib": 14.6,
+  "max_sm_clock_mhz": 1590.0,
+  "driver": "580.82.07",
+  "torch": "2.14.1+cu130",
+  "torch_cuda": "13.0",
+  "peak_fp32_gflops": 8140.8,
+  "peak_fp16_tensor_gflops": 65126.4
+}

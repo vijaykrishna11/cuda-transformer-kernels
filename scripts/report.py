@@ -43,8 +43,9 @@ def read_csv(path: Path) -> list[dict]:
 
 
 def fnum(s) -> float | None:
+    # Nsight Compute writes numbers with thousands separators ("57,119,008").
     try:
-        return float(s)
+        return float(s.replace(",", "")) if isinstance(s, str) else float(s)
     except (TypeError, ValueError):
         return None
 
@@ -236,7 +237,8 @@ def ncu_block(status: str, rows: list[dict]) -> str:
 
     def time_us(r):
         v, u = fnum(r.get("gpu__time_duration.sum")), r.get("gpu__time_duration.sum@unit", "")
-        mult = {"nsecond": 1e-3, "usecond": 1.0, "msecond": 1e3, "second": 1e6}.get(u, None)
+        mult = {"ns": 1e-3, "nsecond": 1e-3, "us": 1.0, "usecond": 1.0, "ms": 1e3, "msecond": 1e3,
+                "s": 1e6, "second": 1e6}.get(u, None)
         return fmt(v * mult, 1) if v is not None and mult else "n/a"
 
     def mb(r, key):
@@ -271,7 +273,8 @@ NCU_FLOP = {
 
 def _ncu_seconds(r: dict) -> float | None:
     v, u = fnum(r.get("gpu__time_duration.sum")), r.get("gpu__time_duration.sum@unit", "")
-    mult = {"nsecond": 1e-9, "usecond": 1e-6, "msecond": 1e-3, "second": 1.0}.get(u)
+    mult = {"ns": 1e-9, "nsecond": 1e-9, "us": 1e-6, "usecond": 1e-6, "ms": 1e-3, "msecond": 1e-3,
+            "s": 1.0, "second": 1.0}.get(u)
     return v * mult if v is not None and mult else None
 
 
@@ -281,17 +284,37 @@ def _ncu_bytes(r: dict, key: str) -> float | None:
     return v * mult if v is not None and mult is not None else None
 
 
+# Benchmark row that matches each profiled launch, for its timed throughput.
+NCU_BENCH = {
+    "sgemm_naive": ("sgemm", "naive", "2048x2048x2048"),
+    "sgemm_smem_tiled": ("sgemm", "smem_tiled", "2048x2048x2048"),
+    "sgemm_reg_tiled_2d": ("sgemm", "reg_tiled_2d", "2048x2048x2048"),
+    "sgemm_vectorized": ("sgemm", "vectorized", "2048x2048x2048"),
+    "attention_flash": ("attention", "flash", "32x512x64"),
+}
+
+
 def roofline_points(bench: list[dict], ncu_rows: list[dict]):
+    """Arithmetic intensity from the DRAM bytes Nsight Compute measured, throughput from the timed benchmark.
+
+    Nsight Compute locks the clocks to base while it profiles, so its own kernel times run slower than the
+    benchmark's; the bytes moved do not depend on the clock, so intensity is taken from it.
+    """
+    timed = {(r["op"], r["algo"], r["shape"]): fnum(r["gflops"]) for r in bench}
     pts = []
     for r in ncu_rows:
         flop = NCU_FLOP.get(r["label"])
-        t = _ncu_seconds(r)
         rd, wr = _ncu_bytes(r, "dram__bytes_read.sum"), _ncu_bytes(r, "dram__bytes_write.sum")
-        if flop and t and rd is not None and wr is not None and rd + wr > 0:
+        gf = timed.get(NCU_BENCH.get(r["label"], ()))
+        if not gf:
+            t = _ncu_seconds(r)
+            gf = flop / t / 1e9 if flop and t else None
+        if flop and gf and rd is not None and wr is not None and rd + wr > 0:
+            name = "flash attn" if r["label"].startswith("attention") else r["label"].replace("sgemm_", "")
             color = AQUA if r["label"].startswith("attention") else BLUE
-            pts.append((r["label"].replace("sgemm_", ""), flop / (rd + wr), flop / t / 1e9, color))
+            pts.append((name, flop / (rd + wr), gf, color))
     if pts:
-        return pts, "measured by Nsight Compute"
+        return pts, "DRAM traffic measured by Nsight Compute"
     for r in bench:
         gf, gb = fnum(r["gflops"]), fnum(r["gbps"])
         if not (gf and gb):
@@ -369,13 +392,16 @@ def charts(bench: list[dict], tb: list[dict], dev: dict, ncu_rows: list[dict]) -
             y = list(range(len(labels)))[::-1]
             ax.barh(y, vals, color=BLUE, height=0.6, edgecolor="white", linewidth=2)
             for yi, v in zip(y, vals):
-                ax.text(v, yi, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
+                # Long bars carry their value inside, so it never sits on the copy line.
+                if bw and v > 0.6 * bw:
+                    ax.text(v - bw * 0.03, yi, f"{v:,.0f}", va="center", ha="right", color="white", fontsize=9)
+                else:
+                    ax.text(v, yi, f"  {v:,.0f}", va="center", color=INK, fontsize=9)
             if bw:
                 ax.axvline(bw, color=GRAY, linestyle="--", linewidth=1.5)
-                ax.text(bw, len(labels) - 0.45, " copy", color=INK2, fontsize=8, va="bottom")
             ax.set_yticks(y, labels)
             ax.set_title(f"{op} {shape}")
-            ax.set_xlabel("GB/s")
+            ax.set_xlabel(f"GB/s (dashed: copy, {bw:,.0f})" if bw else "GB/s")
             ax.grid(axis="x", color=GRID, linewidth=0.8)
             ax.set_axisbelow(True)
             _style(ax)
@@ -430,9 +456,14 @@ def charts(bench: list[dict], tb: list[dict], dev: dict, ncu_rows: list[dict]) -
         ax.plot(xs, np.minimum(peak, xs * bw), color=INK2, linewidth=1.5)
         ax.text(xs[-1], peak, f"\nFP32 peak {peak:,.0f} GFLOP/s ", ha="right", va="top", color=INK2, fontsize=8)
         ax.text(xs[2], xs[2] * bw * 1.3, f"{bw:,.0f} GB/s (measured copy)", color=INK2, fontsize=8)
-        for label, ai, gf, color in pts:
+        placed = []
+        for label, ai, gf, color in sorted(pts, key=lambda p: -p[2]):
             ax.scatter([ai], [gf], s=48, color=color, edgecolor="white", linewidth=2, zorder=3)
-            ax.annotate(label, (ai, gf), textcoords="offset points", xytext=(6, -3), fontsize=8, color=INK)
+            # A point close to one already labelled gets its label on the left, so the two do not overlap.
+            near = any(abs(np.log10(ai / a)) < 0.2 and abs(np.log10(gf / g)) < 0.15 for a, g in placed)
+            ax.annotate(label, (ai, gf), textcoords="offset points", xytext=(-6, -3) if near else (6, -3),
+                        ha="right" if near else "left", fontsize=8, color=INK)
+            placed.append((ai, gf))
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlabel(f"arithmetic intensity (FLOP per DRAM byte, {basis})")
