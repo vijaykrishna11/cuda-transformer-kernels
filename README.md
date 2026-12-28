@@ -1,3 +1,6 @@
+<!-- Portfolio visual header: insert at top of README.md, above existing title. Keep existing content below. -->
+![CUDA Transformer Kernels](docs/assets/banner.svg)
+
 # CUDA Transformer Kernels
 
 Hand-written CUDA C++ kernels for the core math of a transformer layer, each built up step by step from a simple version to a tuned one, checked for correctness against PyTorch and timed against cuBLAS and PyTorch.
