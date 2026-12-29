@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CUDA Transformer Kernels — the Kernel Grand Prix</title>
+<style>body{margin:0;font-family:ui-monospace,Menlo,monospace;background:#04120a;color:#eaffea}section{min-height:92vh;display:grid;place-items:center;padding:6vh 8vw;text-align:center;opacity:.15;transform:translateY(50px);transition:1s}section.on{opacity:1;transform:none}h1{font-size:clamp(38px,7vw,84px)}h2{font-size:clamp(28px,5vw,54px)}p{font-size:clamp(17px,2.3vw,24px);line-height:1.6;max-width:850px;color:#c9f2c0}img{width:min(1100px,94vw);border-radius:18px;box-shadow:0 30px 90px #000}#speed{font-size:clamp(44px,8vw,88px);color:#76b900;font-weight:bold}#kname{font-size:clamp(22px,4vw,36px);color:#facc15}input[type=range]{width:min(720px,86vw);accent-color:#76b900;height:34px}.track{width:min(820px,90vw);height:44px;background:#0b1f12;border:2px solid #14532d;border-radius:10px;position:relative;margin:22px auto}.car{position:absolute;top:6px;left:0;font-size:30px;transition:left .5s}.flag{position:absolute;right:6px;top:4px;font-size:30px}button{background:#76b900;border:0;border-radius:999px;padding:14px 26px;font-size:17px;cursor:pointer;font-family:inherit}</style>
+<section class="on"><div><h1>🏁 The Kernel Grand Prix</h1><img src="assets/hero-illustration.png" alt="Pixel-art GPU racetrack illustration"><p><em>Illustration, not a screenshot.</em> Scroll to the starting grid — five hand-written kernels, one gold cuBLAS car.</p></div></section>
+<section><div><h2>Meet the field</h2><img src="assets/scene.svg" alt="Animated pixel racetrack with five kernel cars"><p>Every car is the same matrix multiplication, rebuilt a smarter way. The gold car is NVIDIA's cuBLAS — the one to chase.</p></div></section>
+<section><div><h2>Drag through the rebuilds</h2><div id="kname">naive</div><div id="speed">440</div><p>GFLOP/s · FP32 GEMM 4096³ · Tesla T4</p>
+<div class="track"><div class="car" id="car">🏎️</div><div class="flag">🏁</div></div>
+<input id="slider" type="range" min="0" max="4" step="1" value="0"><p id="note"></p></div></section>
+<section><div><h2>The honest finish</h2><p>Best hand-written kernel: <b>3,524 GFLOP/s — 89% of cuBLAS (3,963)</b>. An 8× climb from the naive 440, 75 tests passing, and the trophy still goes to NVIDIA. That gap is documented, not hidden.</p><button onclick="scrollTo({top:0,behavior:'smooth'})">Back to the grid</button></div></section>
+<script>const io=new IntersectionObserver(e=>e.forEach(x=>x.target.classList.toggle('on',x.isIntersecting)),{threshold:.3});document.querySelectorAll('section').forEach(s=>io.observe(s));
+const K=[["naive",440,"One thread per output. No sharing, no reuse — the car barely rolls."],
+["smem_tiled",864,"Shared-memory tiling: load a tile once, reuse it many times. Nearly double."],
+["reg_tiled_2d",3371,"Register tiling: keep the working set in the fastest memory on the chip. The leap."],
+["vectorized (hand-written)",3524,"Wider vectorized loads. 89% of cuBLAS — the best hand-written lap."],
+["cuBLAS",3963,"NVIDIA's closed-door library. Still champion; the gap is the open problem."]];
+const slider=document.getElementById('slider');
+slider.oninput=()=>{const k=K[slider.value];document.getElementById('kname').textContent=k[0];document.getElementById('speed').textContent=k[1].toLocaleString();document.getElementById('note').textContent=k[2];document.getElementById('car').style.left=(k[1]/3963*88)+'%'};slider.oninput();</script></html>
